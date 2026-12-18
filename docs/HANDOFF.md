@@ -1,11 +1,9 @@
 # Fabricator_PoE2: handoff
 
-**Status (2026-12-18, 06:00 Halifax):** first STLs. `tools/poe2_stl.py` turns the
-assembled `fill_room_03` into a watertight STL at 1:56 (0 open, 0 non-manifold edges)
-using the Fabricator core (copied unedited from Darktide, core version 1). Whole room:
-370 x 247 x 196 mm, 511,770 triangles, 0.61 mm detail. One 3x3 tile: 123 x 123 x 196 mm,
-~186k triangles. 37 tests pass. Not yet judged by Gord; scale and camera direction are
-assumptions (below).
+**Status (2026-12-18, 07:20 Halifax, end of the overnight run):** decoder, room assembly
+and STL all work; 37 tests pass on main @ 29f77b8. First STLs built (details under STL).
+Waiting on Gord: camera side, scale, floor choice, wall height cut, and the 3 missing
+archives (block below). Next for an agent: `--top` cut once Gord gives a height.
 
 ## Where things are
 - Game install (read only, never written): `E:\SteamLibrary\steamapps\common\Path of Exile 2\Bundles2`
@@ -60,6 +58,32 @@ assumptions (below).
 `Content/data/balance/worldareas/maprupture.vworld.bundle.bin`,
 `Streaming/Content/data/balance/worldareas/mapseptic.vworld.bundle.bin`.
 41 files in 5_3_1 (some tunnel rooms, fill_01) need them.
+
+Gord copies them from Steam to the H: copy (Steam is only ever read by this copy, never
+by an agent). Paste into PowerShell on AyyyyMD:
+
+```powershell
+Clear-Host
+Write-Host "===== Copy 3 missing PoE 2 archives to H ====="
+$src = "E:\SteamLibrary\steamapps\common\Path of Exile 2\Bundles2"
+$dst = "H:\Work\Fabricator_PoE2\Bundles2"
+$files = @(
+  "Content\data\balance\worldareas\expeditionsubarea_uhtredboss.vworld.bundle.bin",
+  "Content\data\balance\worldareas\maprupture.vworld.bundle.bin",
+  "Streaming\Content\data\balance\worldareas\mapseptic.vworld.bundle.bin"
+)
+$n = 0
+foreach ($f in $files) {
+  $n++
+  Write-Host "--- step $n of 3: $f ($(Get-Date -Format HH:mm:ss))"
+  $dir = Split-Path $f -Parent
+  robocopy (Join-Path $src $dir) (Join-Path $dst $dir) (Split-Path $f -Leaf) /NJH /NP
+}
+Write-Host "--- check: these should all say True"
+foreach ($f in $files) { Write-Host (Test-Path (Join-Path $dst $f)) $f }
+Write-Host "===== Copy 3 missing PoE 2 archives to H ====="
+```
+After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
 
 ## Agreed print rules for PoE 2
 - Hidden backs (faces the fixed isometric camera never sees, given the tile's rotation in its
