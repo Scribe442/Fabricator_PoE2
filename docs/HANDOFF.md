@@ -1,8 +1,11 @@
 # Fabricator_PoE2: handoff
 
-**Status (2026-12-18, 03:15 Halifax):** repo created by Gord. Tile-mesh decoder
-`tools/poe2_tgm.py` reads all 199 Act 5 cistern tiles (13 tests). Overnight
-work continues from "Next" below; Gord asleep, nothing needed from him yet.
+**Status (2026-12-18, 04:15 Halifax):** tile-mesh decoder `tools/poe2_tgm.py` reads
+all 199 Act 5 cistern tiles. New `tools/poe2_room.py` assembles a whole room:
+`fill_room_03` (cisterns) comes out as one 193k-triangle OBJ whose top view is a
+coherent, symmetric room (floor channels run across tile seams, walls ring the
+north and south sides). 22 tests pass. Overnight work continues from "Next";
+Gord asleep, nothing needed from him yet.
 
 ## Where things are
 - Game install (read only, never written): `E:\SteamLibrary\steamapps\common\Path of Exile 2\Bundles2`
@@ -28,8 +31,29 @@ work continues from "Next" below; Gord asleep, nothing needed from him yet.
   - All 199 cistern tiles decode: 1 to 12 chunks each, usually a 250 x 250 flat ground
     chunk (0x238) then wall/prop chunks. `icethickwall_xmmmm_01`: ground 196 triangles,
     walls 4243 triangles (column with scaffolding and ice walls, rendered 2026-12-17).
-- Still unknown: the v15 header before the first chunk (sub-tile split, ~250-unit tile grid,
-  bounding boxes) and how `.tgt`/`.tdt` place tiles within a room.
+- v15 header, partly known: byte 0 = version, then u16 size x, u16 size y in 250-unit
+  tiles (matches the `.tdt` size for all 110 cistern tiles), then per-sub-tile records
+  with float bounding boxes (min x, max x, min y, max y, min z, max z) and counts.
+  The rest (what the records index) is still unknown.
+
+## How a room becomes one mesh (`tools/poe2_room.py`)
+- `.arm` room grid: one cell = one 250-unit tile; row 0 = south. "K" cells are slots
+  (width, height in tiles, edge types N/W/S/E, ground types at corners).
+- A slot takes the first `.tdt` (sorted path order, inheriting tdts skipped) whose
+  size, edges and corner grounds match after turning it 0-3 quarter turns CCW.
+- The room's corner labels are 180 degrees round from the tiles' (room NE = tile SW).
+  Found by testing conventions: this one gives 38 of 40 exact matches over the six
+  cistern rooms; every other convention gives 3 to 20.
+- `.tdt` -> `.tgt` (UTF-16 text, `TileMeshRoot "…"`) -> `.tgm`. 4 cistern tiles have no
+  extracted `.tgt`/`.tgm` and are skipped (reported).
+- Mesh frame (hypothesis that fits 1x1 and most 3x3 tiles): the tile's centre is at
+  (125, 125), so a 3x3 tile spans -250..500. Placement turns about that point and moves
+  it to the slot centre. Wall tiles carry backdrop geometry up to ~250 past the tile
+  edge on their solid side and down to z -1480; this is what the hidden-back rule
+  should replace. Bigger tiles (6x6 dam, 9x15 waterwheel) don't fit the hypothesis
+  cleanly; they need the header decoded.
+- Run (Linux workspace): `python tools/poe2_room.py ROOM.arm.json EXTRACT_ROOT OUT.obj`
+  (room JSON from `poe_data_tools translate`). Renders: `/home/claude/poe2/out/room_fill_room_03*.png`.
 
 ## Missing archives (patch added them; not in the H: copy)
 `Content/data/balance/worldareas/expeditionsubarea_uhtredboss.vworld.bundle.bin`,
@@ -45,7 +69,8 @@ work continues from "Next" below; Gord asleep, nothing needed from him yet.
 - Personal use only, never distributed (same as the other Fabricator games).
 
 ## Next
-1. Decode the v15 header before the first chunk (sub-tiles, bounding box); do the later
-   chunks of one tile belong to sub-tiles or levels of detail?
-2. Read `.tgt` to map a room's tile names to `.tgm` files; assemble one cistern room.
-3. OBJ -> Fabricator core (copy from Fabricator_DarkTide, unedited) -> STL; judge it.
+1. Copy the Fabricator core from Fabricator_DarkTide unedited (core_version.json +
+   test_core_copy), then fill_room_03 OBJ -> STL at 1:56 with a floor. Crop to the room
+   footprint first (backdrop geometry outside it is unseen in game).
+2. Hidden-back rule (4 mm solid behind the last geometry, down to the floor).
+3. Decode the rest of the v15 header so 6x6+ tiles place correctly.
