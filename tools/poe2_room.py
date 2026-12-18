@@ -242,6 +242,24 @@ def assemble(arm: dict, game_root: str, tiles: list[Tdt]):
     return np.vstack(verts), np.vstack(tris), placements
 
 
+def tile_records(placements: list[Placement]) -> list[dict]:
+    """What poe2_stl needs to know about each placed tile: its box in room
+    units and which compass corners are behind a wall (black_inside_wall),
+    after the tile's turn."""
+    out = []
+    for p in placements:
+        s = p.slot
+        box = [s.col * TILE / UNITS_PER_TILE, s.row * TILE / UNITS_PER_TILE,
+               (s.col + s.width) * TILE / UNITS_PER_TILE, (s.row + s.height) * TILE / UNITS_PER_TILE]
+        ground = rotated(p.tile, p.turns)[1] if p.tile else dict(s.ground)
+        out.append({"tile": os.path.basename(p.tile.path) if p.tile else None,
+                    "row": s.row, "col": s.col, "turns": p.turns, "exact": p.exact,
+                    "box": box,
+                    "corners": {k: os.path.basename(v) for k, v in sorted(ground.items())},
+                    "black": sorted(k for k, v in ground.items() if v.endswith("black_inside_wall.gt"))})
+    return out
+
+
 def write_obj(path: str, v: np.ndarray, f: np.ndarray) -> None:
     with open(path, "w", encoding="ascii") as out:
         for x, y, z in v:
@@ -267,7 +285,10 @@ def _main() -> None:
         print(f"slot row {p.slot.row} col {p.slot.col}: {name} turned {p.turns * 90} deg"
               f"{'' if p.exact else '  (edge-only match)'}")
     write_obj(a.out, v, f)
-    print(f"wrote {a.out}: {len(f)} triangles")
+    side = os.path.splitext(a.out)[0] + ".tiles.json"
+    with open(side, "w") as out:
+        json.dump(tile_records(places), out, indent=1)
+    print(f"wrote {a.out}: {len(f)} triangles; tile corners in {side}")
 
 
 if __name__ == "__main__":

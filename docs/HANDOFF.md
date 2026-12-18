@@ -4,7 +4,7 @@
 gets one 3 mm base under its lowest printed detail; 46 tests pass. Camera side settled from
 Gord's screenshots (the game culls the two near edges); elevation is 35-50 deg, 50 kept.
 Shared top height decided: 450 PoE units (now the `--top` default; ~132 mm with\n`--floor -335`). Waiting on Gord: the 3 missing archives.
-Next: the solid-wall / right-angle rule. A new chat starts with an empty workspace:
+Solid-wall rule built (14:10, same branch); 55 tests pass. Next: FDM printability checks. A new chat starts with an empty workspace:
 follow "Cold start" below first.
 
 ## Where things are
@@ -188,6 +188,28 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   (= 3 + 595 x 0.1643), 0 open / 0 non-manifold edges. (Was 111 mm with the old base.)
   Render: `/home/claude/poe2/out/r3c3_base.png`.
 
+## Solid-wall rule (done 18 Dec 14:10, branch `base-rule`)
+- `poe2_room.py` now also writes `OUT.tiles.json`: per placed tile, its box (room units),
+  turn, and its compass corners after the turn; `black` = corners that are
+  `black_inside_wall`. fill_room_03: every black corner is on the room's outer edge.
+- `poe2_stl.py` reads it automatically (`OBJ_STEM.tiles.json`, or `--tiles`;
+  `--no-solid-walls` to skip). `solid_walls()`: walls = columns solid in the top 2 voxel
+  layers (the shared top cut), gaps up to 2 mm closed, walls carried out to the grid
+  border; flood the open columns from each black corner (inset 3 mm); fill those columns
+  base to top, out to the tile edge. A region that also holds an open-ground corner has
+  leaked through a wall gap and is skipped (noted in the report).
+- With corners known, the camera-based hidden backs are now OFF by default
+  (`use_camera_backs`; `--hidden-backs` forces them on). Reason: on r3c3 they added
+  622 cm3, mostly clogging the room side; a table has no fixed camera.
+- r3c3, `--floor -335`, top 450: 123.6 x 123.6 x 132.0 mm, watertight; solid walls add
+  415 cm3 (north ~40% of the tile becomes one block with flat N/E/W outer faces).
+  Renders: `/home/claude/poe2/out/r3c3_walls.png` (with camera backs),
+  `r3c3_walls_nocam.png` (without). Without camera backs, 128 small floating parts are
+  dropped (bits cut loose by the top plane): check what they are in the FDM pass.
+- Gord's 14:11 screenshots: the game cuts NEAR-side walls down to a low height with a
+  black cap so the player can see in. Possible option (not decided): print near-edge
+  walls at a lower cut than 450 for a view into the room, as the game does.
+
 ## Camera (Gord's screenshots, 18 Dec 13:53-13:57; not cistern, same camera)
 - The game culls the walls on the two screen-near edges: hidden side = the two edges
   nearest the camera, seen side = the two far edges. Confirms a camera looking along the
@@ -201,9 +223,8 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   take it from the tiles' inside-wall corner data.
 
 ## Next
-1. Solid-wall / right-angle rule: on the hidden side, solid from the base to exactly
-   `--top`, filled out to the tile edge (flat outer faces, ~3 mm skin). Try taking the
-   hidden side from the corner grounds (`black_inside_wall`) rather than the camera. Tests.
+1. (Done 14:10) Solid-wall rule, see its section. Gord to look at the two renders and say
+   whether camera backs stay off when tile corners are known.
 2. (Done 14:06) Shared top = 450 PoE units, Gord's pick over 260. `SHARED_TOP_UNITS`,
    default for `--top`; `--no-top` for an uncut preview.
 3. FDM checks: nothing in mid-air, bridges under 100 mm, no too-thin parts.

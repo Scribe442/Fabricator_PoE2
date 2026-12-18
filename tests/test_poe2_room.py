@@ -170,3 +170,18 @@ def test_slot_without_any_tile_is_reported_not_fatal(tmp_path):
     odd = k_slot({"N": WALL, "S": WALL, "E": WALL, "W": WALL}, {})
     v, f, places = room.assemble({"grid": [[odd]]}, root, tiles)
     assert len(f) == 0 and places[0].tile is None
+
+
+def test_tile_records_give_box_and_black_corners_after_the_turn(tmp_path):
+    root = str(tmp_path)
+    straight_wall_tile(root)
+    tiles, _ = room.load_tiles(root, ["metadata/t"])
+    empty = {"kind": "N"}
+    south = k_slot({"W": WALL, "E": WALL}, {"NW": BLACK, "NE": BLACK, "SW": CHAN, "SE": CHAN})
+    grid = [[empty] * 3 + [south] + [empty] * 2] + [[empty] * 6] * 2
+    _, _, places = room.assemble({"grid": grid}, root, tiles)
+    (rec,) = room.tile_records(places)
+    assert rec["tile"] == "wall_st.tdt" and rec["turns"] == 2 and rec["exact"]
+    assert rec["box"] == [750.0, 0.0, 1500.0, 750.0]
+    # the tile's solid (north) side turned 180 degrees: now the south corners
+    assert rec["black"] == ["SE", "SW"]

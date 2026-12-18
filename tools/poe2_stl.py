@@ -10,7 +10,9 @@ Steps, the same as Fabricator_DarkTide's level tiles, using the shared core
    (Gord, 18 Dec): the base is BASE_MM thick under the lowest printed detail
    (the floor, or the lowest geometry in the box if higher); everything below
    the floor is buried in it.
-4. Hidden backs (this file): air the fixed PoE camera can never see is
+4. Solid walls (this file, needs the .tiles.json from poe2_room.py):
+   behind every wall, solid from the base to the top, out to the tile edge.
+   Hidden backs (this file): air the fixed PoE camera can never see is
    filled for HIDDEN_BACK_MM behind the geometry in front of it, and below
    that straight down to the plate.
 5. Surface (core), drop floating bits (core), simplify (core), binary STL.
@@ -123,6 +125,71 @@ def add_hidden_backs(inside: np.ndarray, pitch: float, plate_cells: int,
     return n
 
 
+CORNER_XY = {"SW": (0, 1), "SE": (2, 1), "NE": (2, 3), "NW": (0, 3)}   # indices into box
+
+
+def corner_point(box, corner, inset):
+    """A point inset from a box corner towards the box centre (same units)."""
+    x, y = box[CORNER_XY[corner][0]], box[CORNER_XY[corner][1]]
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return x + np.sign(cx - x) * inset, y + np.sign(cy - y) * inset
+
+
+def solid_walls(inside, glo, pitch, records, mm, inset_mm=3.0, close_mm=2.0,
+                wall_cells=2):
+    """Solid-wall rule (Gord, 18 Dec): everything behind the walls becomes
+    solid from the base to the top, out to the tile edge.
+
+    Walls are the columns that are solid in the top wall_cells layers (the
+    shared top cut). Small gaps (close_mm) are closed. Each tile's
+    black_inside_wall corners seed a flood of the open columns; a flooded
+    region that also holds a tile's open-ground corner has leaked through a
+    gap in the wall and is left alone. Fills, in place, every column of the
+    remaining regions. Returns (cells added, notes)."""
+    from scipy import ndimage
+
+    nx, ny, nz = inside.shape
+    barrier = inside[:, :, nz - wall_cells:].any(axis=2)
+    r = max(1, int(round(close_mm / pitch)))
+    # the grid's last row/column can stick out past the crop where the
+    # walls stop: carry the walls out to the grid border so the flood can't
+    # slip round a wall's end
+    b = min(r + 1, nx // 2, ny // 2)
+    barrier[:b, :] |= barrier[b:b + 1, :]
+    barrier[-b:, :] |= barrier[-b - 1:-b, :]
+    barrier[:, :b] |= barrier[:, b:b + 1]
+    barrier[:, -b:] |= barrier[:, -b - 1:-b]
+    padded = np.pad(barrier, r + 1, mode="edge")
+    barrier = ndimage.binary_closing(padded, structure=np.ones((2 * r + 1, 2 * r + 1)))[r + 1:-r - 1, r + 1:-r - 1]
+    lab, _ = ndimage.label(~barrier)
+
+    def label_at(pt):
+        i = int((pt[0] - glo[0]) / pitch)
+        j = int((pt[1] - glo[1]) / pitch)
+        if 0 <= i < nx and 0 <= j < ny:
+            return int(lab[i, j])
+        return None
+
+    seeds, guards, notes = set(), set(), []
+    inset = inset_mm / mm
+    for rec in records:
+        for corner in ("SW", "SE", "NE", "NW"):
+            pt = corner_point(rec["box"], corner, inset)
+            L = label_at((pt[0] * mm, pt[1] * mm))
+            if not L:                       # outside the crop, or on the wall itself
+                continue
+            (seeds if corner in rec.get("black", []) else guards).add(L)
+    leaked = seeds & guards
+    if leaked:
+        notes.append(f"solid walls: {len(leaked)} region(s) skipped, they reach open ground "
+                     "(gap in a wall below the top)")
+    fill = np.isin(lab, sorted(seeds - guards))
+    n = int((fill[:, :, None] & ~inside).sum())
+    inside[fill, :] = True
+    notes.append(f"solid walls: {n * pitch ** 3 / 1000:.1f} cm3 added behind the walls")
+    return n, notes
+
+
 def write_stl(path: str, V: np.ndarray, F: np.ndarray, header: str = "") -> None:
     T = V[F].astype(np.float32)
     n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
@@ -194,7 +261,8 @@ def base_levels(detail_units, mm, base_mm=BASE_MM):
 
 
 def build(V, F, box, scale=SCALE, base_mm=BASE_MM, pitch_mm=0.4,
-          max_cells=80_000_000, hidden_backs=True, floor=None, top=None, azimuth_deg=CAMERA_AZIMUTH_DEG,
+          max_cells=80_000_000, hidden_backs=True, floor=None, top=None, tiles=None,
+          azimuth_deg=CAMERA_AZIMUTH_DEG,
           elevation_deg=CAMERA_ELEVATION_DEG, log=print):
     """Returns (V_mm, F, report). box = (x0, y0, x1, y1) in PoE units."""
     import tile_features as tf
@@ -225,6 +293,9 @@ def build(V, F, box, scale=SCALE, base_mm=BASE_MM, pitch_mm=0.4,
     tf.add_base_plate(inside, glo, pitch, plate_top_mm, gap_mm=0.3)
     plate_cells = int(np.searchsorted(glo[2] + (np.arange(shape[2]) + 0.5) * pitch,
                                       plate_top_mm, side="right"))
+    if tiles:
+        _, wall_notes = solid_walls(inside, glo, pitch, tiles, mm)
+        notes += wall_notes
     if hidden_backs:
         n = add_hidden_backs(inside, pitch, plate_cells, azimuth_deg=azimuth_deg,
                              elevation_deg=elevation_deg)
@@ -241,9 +312,19 @@ def build(V, F, box, scale=SCALE, base_mm=BASE_MM, pitch_mm=0.4,
     rep = {"box_units": list(box), "floor_units": floor, "top_units": top,
            "lowest_detail_units": detail, "base_mm": base_mm,
            "scale": f"1:{scale:g}", "mm_per_unit": round(mm, 5), "voxel_mm": round(pitch, 3),
-           "hidden_backs": hidden_backs, "camera": [azimuth_deg, elevation_deg],
+           "hidden_backs": hidden_backs, "solid_walls": bool(tiles), "camera": [azimuth_deg, elevation_deg],
            "notes": notes, **audit(Vf, Ff)}
     return Vf, Ff, rep
+
+
+def use_camera_backs(has_tiles: bool, force_on: bool = False, force_off: bool = False) -> bool:
+    """Camera-based hidden backs are the fallback for when the tile corners
+    are not known. With them known, the solid-wall rule covers the hidden
+    side, and the camera fill would only clog the room side (a table has no
+    fixed camera). --hidden-backs / --no-hidden-backs override."""
+    if force_off:
+        return False
+    return force_on or not has_tiles
 
 
 def make_parser():
@@ -255,6 +336,9 @@ def make_parser():
     ap.add_argument("--voxel-mm", type=float, default=0.4)
     ap.add_argument("--max-cells", type=int, default=80_000_000)
     ap.add_argument("--no-hidden-backs", action="store_true")
+    ap.add_argument("--hidden-backs", action="store_true",
+                    help="camera-based backs even when the solid-wall rule runs (default: only "
+                         "without tile corners)")
     ap.add_argument("--top", type=float, default=SHARED_TOP_UNITS,
                     help="cut everything flat at this height, PoE units (default: the shared "
                          "%(default)g, so a second board can sit on top). --no-top: no cut")
@@ -262,6 +346,9 @@ def make_parser():
     ap.add_argument("--floor", type=float,
                     help="plate top in PoE units (default: the height with most upward area; "
                          "cistern pits make that the pit bottom, -1480)")
+    ap.add_argument("--tiles", help="tile corners from poe2_room.py (default: OBJ_STEM.tiles.json "
+                                    "beside the OBJ, if there) for the solid-wall rule")
+    ap.add_argument("--no-solid-walls", action="store_true")
     ap.add_argument("--base-mm", type=float, default=BASE_MM,
                     help="solid base under the lowest printed detail (default 3 mm)")
     ap.add_argument("--camera-azimuth", type=float, default=CAMERA_AZIMUTH_DEG)
@@ -274,9 +361,13 @@ def _main():
     if a.no_top:
         a.top = None
     V, F = read_obj(a.obj)
+    tiles = None
+    side = a.tiles or os.path.splitext(a.obj)[0] + ".tiles.json"
+    if not a.no_solid_walls and os.path.exists(side):
+        tiles = json.load(open(side))
     box = tuple(float(x) for x in a.box.split(","))
     Vf, Ff, rep = build(V, F, box, scale=a.scale, pitch_mm=a.voxel_mm, max_cells=a.max_cells,
-                        hidden_backs=not a.no_hidden_backs, floor=a.floor, base_mm=a.base_mm, top=a.top, azimuth_deg=a.camera_azimuth,
+                        hidden_backs=use_camera_backs(bool(tiles), a.hidden_backs, a.no_hidden_backs), floor=a.floor, base_mm=a.base_mm, tiles=tiles, top=a.top, azimuth_deg=a.camera_azimuth,
                         elevation_deg=a.camera_elevation)
     write_stl(a.out_stl, Vf, Ff, f"Fabricator_PoE2 {os.path.basename(a.obj)} 1:{a.scale:g}")
     with open(os.path.splitext(a.out_stl)[0] + ".json", "w") as f:

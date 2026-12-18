@@ -201,3 +201,88 @@ def test_shared_top_is_450_by_default():
     assert a.top == 450.0 and not a.no_top
     a = st.make_parser().parse_args(["in.obj", "out.stl", "--box", "0,0,1,1", "--no-top"])
     assert a.no_top
+
+
+# --- solid-wall rule -------------------------------------------------------
+
+def wall_room_grid(gap=False):
+    """10 x 10 mm grid at 1 mm, 0..10 mm tall: base 2 cells, a wall along
+    y = 6 that reaches the top, ragged bits behind it (y > 6) that don't.
+    The box is PoE units with mm = 1 for simplicity."""
+    g = np.zeros((10, 10, 10), dtype=bool)
+    g[:, :, :2] = True
+    g[:, 6, :] = True                      # the wall, full height
+    g[2, 8, 2:5] = True                    # ragged backdrop, low
+    if gap:
+        g[4:7, 6, 3:] = False              # a doorway reaching the top
+    return g
+
+
+REC = {"box": [0, 0, 10, 10], "black": ["NE", "NW"]}
+
+
+def test_solid_walls_fill_behind_the_wall_to_the_tile_edge():
+    g = wall_room_grid()
+    n, notes = st.solid_walls(g, np.zeros(3), 1.0, [REC], mm=1.0, inset_mm=1.0, close_mm=1.0)
+    assert n > 0
+    assert g[:, 7:, :].all()               # behind the wall: solid, base to top, to the edge
+    assert not g[:, :6, 2:].any()          # the room side is untouched
+    assert g[:, 6, :].all()
+
+
+def test_solid_walls_skip_a_region_that_leaks_into_the_room():
+    g = wall_room_grid(gap=True)
+    before = g.copy()
+    n, notes = st.solid_walls(g, np.zeros(3), 1.0, [REC], mm=1.0, inset_mm=1.0, close_mm=1.0)
+    assert n == 0 and (g == before).all()
+    assert any("skipped" in x for x in notes)
+
+
+def test_small_gaps_in_the_wall_are_closed():
+    g = wall_room_grid()
+    g[5, 6, 8:] = False                    # a 1-cell notch at the top of the wall
+    st.solid_walls(g, np.zeros(3), 1.0, [REC], mm=1.0, inset_mm=1.0, close_mm=1.0)
+    assert g[:, 7:, :].all() and not g[:, :6, 2:].any()
+
+
+def test_no_black_corners_means_no_fill():
+    g = wall_room_grid()
+    before = g.copy()
+    n, _ = st.solid_walls(g, np.zeros(3), 1.0, [{"box": [0, 0, 10, 10], "black": []}],
+                          mm=1.0, inset_mm=1.0, close_mm=1.0)
+    assert n == 0 and (g == before).all()
+
+
+def test_corner_point_is_inset_towards_the_centre():
+    assert st.corner_point([0, 0, 750, 750], "NE", 10) == (740, 740)
+    assert st.corner_point([0, 0, 750, 750], "SW", 10) == (10, 10)
+
+
+def test_build_with_tiles_makes_flat_outer_faces():
+    # floor slab, a wall at y 150..160 to above the top, and a low lump behind it
+    V1, F1 = box_mesh(0, 0, -20, 200, 200, 0)
+    V2, F2 = box_mesh(0, 150, 0, 200, 160, 120)
+    V3, F3 = box_mesh(50, 170, 0, 80, 190, 30)
+    V = np.vstack([V1, V2, V3])
+    F = np.vstack([F1, F2 + len(V1), F3 + len(V1) + len(V2)])
+    mm = st.mm_per_unit()
+    rec = {"box": [0, 0, 200, 200], "black": ["NE", "NW"]}
+    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.4, floor=0.0, top=100.0,
+                           tiles=[rec], hidden_backs=False, log=lambda *_: None)
+    assert rep["open_edges"] == 0 and rep["nonmanifold_edges"] == 0
+    assert rep["solid_walls"]
+    # the back (north) face is one flat face at the tile edge, full height
+    ymax = Vf[:, 1].max()
+    back = Vf[Vf[:, 1] > ymax - 0.5]          # within a voxel of the edge (the core simplifier
+    assert back[:, 2].max() == pytest.approx(Vf[:, 2].max(), abs=0.1)   # softens edges slightly)
+    assert back[:, 0].max() - back[:, 0].min() == pytest.approx(200 * mm, abs=0.5)
+    # in front of the wall it stays low (floor + base)
+    front = Vf[Vf[:, 1] < 100 * mm]
+    assert front[:, 2].max() < 3.0 + 1.0
+
+
+def test_camera_backs_only_when_tile_corners_are_unknown():
+    assert st.use_camera_backs(False) is True
+    assert st.use_camera_backs(True) is False
+    assert st.use_camera_backs(True, force_on=True) is True
+    assert st.use_camera_backs(False, force_off=True) is False
