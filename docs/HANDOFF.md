@@ -144,6 +144,12 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   For mix-and-match table tiles, pair only tiles whose shared edges have the same type, or
   use rooms with exits (tunnel rooms need the 3 missing archives).
 
+- Gord, 12:24: do BOTH (pair table tiles by edge type, and use rooms with exits).
+  `tools/poe2_tiles.py EXTRACT_ROOT` lists every tile's N/E/S/W edge types (TSV; 18 Dec run in
+  `/home/claude/poe2/out/cistern_tile_edges.tsv`): 121 cistern tiles, 86 of them 3x3; 217
+  of the sides are open, the rest spread over 16 edge types (abyss 50, thickwall 43,
+  pipewall 41, ...). `cistern_walkway` (17 sides) is the obvious connector edge.
+
 ## Next
 1. Gord: confirm the camera side, the scale and the floor choice; say whether walls
    should be cut at a height.
