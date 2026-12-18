@@ -106,14 +106,14 @@ def test_build_makes_a_watertight_solid_with_a_plate():
     V2, F2 = box_mesh(80, 80, 0, 120, 120, 40)
     V = np.vstack([V1, V2])
     F = np.vstack([F1, F2 + len(V1)])
-    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.5, below_floor=10,
+    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.5,
                            floor=0.0, log=lambda *_: None)
     assert rep["open_edges"] == 0 and rep["nonmanifold_edges"] == 0
     mm = st.mm_per_unit()
     # footprint is the crop box at scale (within a voxel)
     assert rep["size_mm"][0] == pytest.approx(200 * mm, abs=1.0)
-    # height: plate under the floor plus the block, within a couple of voxels
-    assert rep["size_mm"][2] == pytest.approx(3.0 + 10 * mm + 40 * mm, abs=1.5)
+    # height: the 3 mm base under the floor plus the block, within a voxel or two
+    assert rep["size_mm"][2] == pytest.approx(3.0 + 40 * mm, abs=1.0)
 
 
 def test_top_cut_makes_every_piece_the_same_height():
@@ -122,10 +122,75 @@ def test_top_cut_makes_every_piece_the_same_height():
     V = np.vstack([V1, V2])
     F = np.vstack([F1, F2 + len(V1)])
     mm = st.mm_per_unit()
-    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.5, below_floor=10,
+    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.5,
                            floor=0.0, top=100.0, hidden_backs=False, log=lambda *_: None)
     assert rep["open_edges"] == 0 and rep["nonmanifold_edges"] == 0
-    assert rep["size_mm"][2] == pytest.approx(3.0 + 110 * mm, abs=1.0)
+    assert rep["size_mm"][2] == pytest.approx(3.0 + 100 * mm, abs=1.0)
     # the cut is flat: the tower's top vertices all sit at the maximum height
     tops = Vf[np.isclose(Vf[:, 2], Vf[:, 2].max(), atol=0.3)]
     assert len(tops) >= 4
+
+
+# --- base rule: one 3 mm base under the lowest printed detail ---------------
+
+def test_base_levels_put_the_base_3_mm_under_the_detail():
+    mm = st.mm_per_unit()
+    bottom, top = st.base_levels(-335.0, mm)
+    assert top == pytest.approx(-335 * mm)
+    assert top - bottom == pytest.approx(3.0)
+
+
+def test_lowest_detail_is_the_floor_when_geometry_goes_below_it():
+    # a pit floor at -1480 under a walkway at -10: with the floor set to -335
+    # the pit is buried in the base, so the lowest printed level is -335
+    V1, F1 = box_mesh(0, 0, -1500, 200, 200, -1480)
+    V2, F2 = box_mesh(0, 0, -30, 100, 200, -10)
+    V = np.vstack([V1, V2])
+    F = np.vstack([F1, F2 + len(V1)])
+    assert st.lowest_detail(V, F, (0, 0, 200, 200), -335.0) == -335.0
+
+
+def test_lowest_detail_is_the_geometry_when_it_sits_above_the_floor():
+    V, F = box_mesh(0, 0, 40, 200, 200, 60)
+    assert st.lowest_detail(V, F, (0, 0, 200, 200), 0.0) == 40.0
+
+
+def test_lowest_detail_ignores_geometry_outside_the_box():
+    V1, F1 = box_mesh(0, 0, 40, 200, 200, 60)
+    V2, F2 = box_mesh(500, 500, -900, 600, 600, -800)     # outside the crop
+    V = np.vstack([V1, V2])
+    F = np.vstack([F1, F2 + len(V1)])
+    assert st.lowest_detail(V, F, (0, 0, 200, 200), 0.0) == 40.0
+
+
+def test_built_tile_has_a_3_mm_base_and_nothing_under_it():
+    # deep pit under the crop: everything below the floor becomes the base,
+    # and the print is exactly base + (top - floor) tall
+    V1, F1 = box_mesh(0, 0, -1500, 200, 200, -1480)
+    V2, F2 = box_mesh(0, 0, -30, 200, 200, 0)
+    V3, F3 = box_mesh(80, 80, 0, 120, 120, 60)
+    V = np.vstack([V1, V2, V3])
+    F = np.vstack([F1, F2 + len(V1), F3 + len(V1) + len(V2)])
+    mm = st.mm_per_unit()
+    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.25, floor=0.0,
+                           hidden_backs=False, log=lambda *_: None)
+    assert rep["open_edges"] == 0 and rep["nonmanifold_edges"] == 0
+    assert rep["base_mm"] == 3.0 and rep["lowest_detail_units"] == 0.0
+    assert rep["size_mm"][2] == pytest.approx(3.0 + 60 * mm, abs=0.5)
+    # the base is a full slab: the top of the base (z = 3 mm) carries the
+    # floor over the whole footprint, so vertices exist at the 4 corners
+    corners = Vf[(Vf[:, 2] > 2.5)
+                 & ((Vf[:, 0] < 0.3) | (Vf[:, 0] > Vf[:, 0].max() - 0.3))
+                 & ((Vf[:, 1] < 0.3) | (Vf[:, 1] > Vf[:, 1].max() - 0.3))]
+    assert len(corners) >= 4
+
+
+def test_base_thickness_can_be_changed():
+    V1, F1 = box_mesh(0, 0, -20, 200, 200, 0)
+    V2, F2 = box_mesh(80, 80, 0, 120, 120, 40)
+    V = np.vstack([V1, V2])
+    F = np.vstack([F1, F2 + len(V1)])
+    mm = st.mm_per_unit()
+    _, _, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.25, floor=0.0, base_mm=5.0,
+                         hidden_backs=False, log=lambda *_: None)
+    assert rep["size_mm"][2] == pytest.approx(5.0 + 40 * mm, abs=0.5)

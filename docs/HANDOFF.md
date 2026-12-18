@@ -1,10 +1,11 @@
 # Fabricator_PoE2: handoff
 
-**Status (2026-12-18, 14:00 Halifax):** work moves to a new chat window. Decoder, room
-assembly, STL (with `--top` height cut and hidden backs) and the tile edge-type list all
-work; 40 tests pass. Waiting on Gord: in-game screenshot to confirm the camera direction,
-the shared top height (260 or 450 PoE units, or another ledge), and the 3 missing archives.
-A new chat starts with an empty workspace: follow "Cold start" below first.
+**Status (2026-12-18, 14:10 Halifax):** base rule done (branch `base-rule`): every tile
+gets one 3 mm base under its lowest printed detail; 46 tests pass. Camera side settled from
+Gord's screenshots (the game culls the two near edges); elevation is 35-50 deg, 50 kept.
+Waiting on Gord: the shared top height (260 or 450 PoE units), the 3 missing archives.
+Next: the solid-wall / right-angle rule. A new chat starts with an empty workspace:
+follow "Cold start" below first.
 
 ## Where things are
 - Game install (read only, never written): `E:\SteamLibrary\steamapps\common\Path of Exile 2\Bundles2`
@@ -60,11 +61,13 @@ Nothing from the old workspace survives: no extracted files, no reader build. Re
    `pip install -r requirements.txt --break-system-packages`; `pytest -q` (40 pass).
 2. Reader: clone github.com/adamthedash/poe_data_tools (built at `8362e9a`), apply
    `docs/poe_data_tools_stable.patch` (`git apply`), build:
-   `RUSTC_BOOTSTRAP=1 cargo build --release -p poe_data_tools-cli` on stable Rust (the
-   nightly toolchain host is blocked).
+   `RUSTUP_TOOLCHAIN=stable RUSTC_BOOTSTRAP=1 cargo build --release -p poe_data_tools-cli`
+   (~5 min). The repo's rust-toolchain.toml asks for nightly and its download host is
+   blocked, so `RUSTUP_TOOLCHAIN=stable` is required.
 3. Game files: Gord's computer must be linked (desktop app, folder `H:\Work\Fabricator_PoE2`
    connected). Stage from `H:\Work\Fabricator_PoE2\Bundles2` only (never the Steam
-   folder): `_.index.bin`, the `Tiny.*.bundle.bin` files, and the archives listed in
+   folder; ask read-only access to `H:\Work\Fabricator_PoE2`): `_.index.bin`, the 37
+   `Tiny.*.bundle.bin` files, and the archives listed in
    `docs/act5_cistern_archives.txt` (paths relative to Bundles2; 3 of them are the missing
    ones below). Staged files land under `/mnt/user-data/uploads/<folder>/`; make a
    folder `h/` with `Bundles2` as a symlink to the staged Bundles2.
@@ -75,7 +78,8 @@ Nothing from the old workspace survives: no extracted files, no reader build. Re
    (globs from memory of the 18 Dec run: widen if tiles come up missing).
 5. Room -> OBJ -> STL -> render:
    `python tools/poe2_room.py tr/.../rooms/fill_room_03.arm.json ext out/fill_room_03.obj`;
-   `python tools/poe2_stl.py out/fill_room_03.obj out/X.stl --box 0,0,2250,1500 --floor -335 --top 260`;
+   `python tools/poe2_stl.py out/fill_room_03.obj out/X.stl --box 0,0,2250,1500 --floor -335 --top 260`
+   (one 3x3 tile, `--box 750,750,1500,1500`: about 1 minute);
    `python tools/render_stl.py out/X.stl out/X.png "title"`. Keep outputs out of the repo.
 
 ## Missing archives (patch added them; not in the H: copy)
@@ -175,9 +179,32 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   of the sides are open, the rest spread over 16 edge types (abyss 50, thickwall 43,
   pipewall 41, ...). `cistern_walkway` (17 sides) is the obvious connector edge.
 
+## Base rule (done 18 Dec, branch `base-rule`)
+- `lowest_detail()`: the floor (`--floor`), or the lowest geometry in the box if that is
+  higher; everything below the floor is buried. `base_levels()`: the grid starts exactly
+  `BASE_MM` (3 mm, `--base-mm`) under it. The old `below_floor` (60 units, ~10 mm extra
+  under the floor) is gone.
+- Checked on fill_room_03 r3c3 with `--floor -335 --top 260`: 123.6 x 123.6 x 100.8 mm
+  (= 3 + 595 x 0.1643), 0 open / 0 non-manifold edges. (Was 111 mm with the old base.)
+  Render: `/home/claude/poe2/out/r3c3_base.png`.
+
+## Camera (Gord's screenshots, 18 Dec 13:53-13:57; not cistern, same camera)
+- The game culls the walls on the two screen-near edges: hidden side = the two edges
+  nearest the camera, seen side = the two far edges. Confirms a camera looking along the
+  grid diagonal.
+- Elevation is uncertain: perspective camera. Gord's hand-drawn square read as ~48 deg
+  overall (near corner ~62, far corner ~34); a stair corner near screen centre read ~35 deg
+  and ~11 deg off the diagonal. Honest range 35-50; 50 kept as the default. It matters
+  little once the solid-wall rule fills the hidden side to the tile edge. To settle it:
+  render a decoded cistern tile at several angles and match a cistern screenshot.
+- Which world direction is screen-down is not settled by the screenshots (no compass);
+  take it from the tiles' inside-wall corner data.
+
 ## Next
-1. Gord: confirm the camera side, the scale and the floor choice; say whether walls
-   should be cut at a height.
+1. Solid-wall / right-angle rule: on the hidden side, solid from the base to exactly
+   `--top`, filled out to the tile edge (flat outer faces, ~3 mm skin). Try taking the
+   hidden side from the corner grounds (`black_inside_wall`) rather than the camera. Tests.
 2. Gord picks the shared top height (`--top` is in).
-3. Decode the rest of the v15 header so 6x6+ tiles place correctly.
-4. Fetch the 3 missing archives (PowerShell block for Gord) so the other 5_3_1 rooms build.
+3. FDM checks: nothing in mid-air, bridges under 100 mm, no too-thin parts.
+4. Decode the rest of the v15 header so 6x6+ tiles place correctly.
+5. Gord runs the PowerShell block for the 3 missing archives; then stage + re-extract 5_3_1.
