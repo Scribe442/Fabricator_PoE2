@@ -3,7 +3,7 @@
 **Status (2026-12-18, 14:10 Halifax):** base rule done (branch `base-rule`): every tile
 gets one 3 mm base under its lowest printed detail; 46 tests pass. Camera side settled from
 Gord's screenshots (the game culls the two near edges); elevation is 35-50 deg, 50 kept.
-Waiting on Gord: the shared top height (260 or 450 PoE units), the 3 missing archives.
+Shared top height decided: 450 PoE units (now the `--top` default; ~132 mm with\n`--floor -335`). Waiting on Gord: the 3 missing archives.
 Next: the solid-wall / right-angle rule. A new chat starts with an empty workspace:
 follow "Cold start" below first.
 
@@ -204,7 +204,8 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
 1. Solid-wall / right-angle rule: on the hidden side, solid from the base to exactly
    `--top`, filled out to the tile edge (flat outer faces, ~3 mm skin). Try taking the
    hidden side from the corner grounds (`black_inside_wall`) rather than the camera. Tests.
-2. Gord picks the shared top height (`--top` is in).
+2. (Done 14:06) Shared top = 450 PoE units, Gord's pick over 260. `SHARED_TOP_UNITS`,
+   default for `--top`; `--no-top` for an uncut preview.
 3. FDM checks: nothing in mid-air, bridges under 100 mm, no too-thin parts.
 4. Decode the rest of the v15 header so 6x6+ tiles place correctly.
 5. Gord runs the PowerShell block for the 3 missing archives; then stage + re-extract 5_3_1.

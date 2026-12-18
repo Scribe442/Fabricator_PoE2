@@ -41,6 +41,7 @@ UNIT_M = 2.3 / 250.0
 SCALE = 56.0
 HIDDEN_BACK_MM = 4.0
 BASE_MM = 3.0                  # solid base under the lowest printed detail
+SHARED_TOP_UNITS = 450.0       # Gord, 18 Dec: every tile cut flat here (~132 mm at --floor -335)
 CAMERA_AZIMUTH_DEG = 225.0     # camera south-west of the scene, looking north-east
 CAMERA_ELEVATION_DEG = 50.0
 
@@ -245,7 +246,7 @@ def build(V, F, box, scale=SCALE, base_mm=BASE_MM, pitch_mm=0.4,
     return Vf, Ff, rep
 
 
-def _main():
+def make_parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("obj")
     ap.add_argument("out_stl")
@@ -254,9 +255,10 @@ def _main():
     ap.add_argument("--voxel-mm", type=float, default=0.4)
     ap.add_argument("--max-cells", type=int, default=80_000_000)
     ap.add_argument("--no-hidden-backs", action="store_true")
-    ap.add_argument("--top", type=float,
-                    help="cut everything flat at this height, PoE units (default: no cut). "
-                         "Use the same value for every tile so a second board can sit on top")
+    ap.add_argument("--top", type=float, default=SHARED_TOP_UNITS,
+                    help="cut everything flat at this height, PoE units (default: the shared "
+                         "%(default)g, so a second board can sit on top). --no-top: no cut")
+    ap.add_argument("--no-top", action="store_true", help="do not cut the top")
     ap.add_argument("--floor", type=float,
                     help="plate top in PoE units (default: the height with most upward area; "
                          "cistern pits make that the pit bottom, -1480)")
@@ -264,7 +266,13 @@ def _main():
                     help="solid base under the lowest printed detail (default 3 mm)")
     ap.add_argument("--camera-azimuth", type=float, default=CAMERA_AZIMUTH_DEG)
     ap.add_argument("--camera-elevation", type=float, default=CAMERA_ELEVATION_DEG)
-    a = ap.parse_args()
+    return ap
+
+
+def _main():
+    a = make_parser().parse_args()
+    if a.no_top:
+        a.top = None
     V, F = read_obj(a.obj)
     box = tuple(float(x) for x in a.box.split(","))
     Vf, Ff, rep = build(V, F, box, scale=a.scale, pitch_mm=a.voxel_mm, max_cells=a.max_cells,

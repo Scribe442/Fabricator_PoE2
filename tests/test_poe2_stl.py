@@ -194,3 +194,10 @@ def test_base_thickness_can_be_changed():
     _, _, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.25, floor=0.0, base_mm=5.0,
                          hidden_backs=False, log=lambda *_: None)
     assert rep["size_mm"][2] == pytest.approx(5.0 + 40 * mm, abs=0.5)
+
+
+def test_shared_top_is_450_by_default():
+    a = st.make_parser().parse_args(["in.obj", "out.stl", "--box", "0,0,1,1"])
+    assert a.top == 450.0 and not a.no_top
+    a = st.make_parser().parse_args(["in.obj", "out.stl", "--box", "0,0,1,1", "--no-top"])
+    assert a.no_top
