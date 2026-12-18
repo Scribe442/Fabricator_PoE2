@@ -6,7 +6,10 @@ Steps, the same as Fabricator_DarkTide's level tiles, using the shared core
    height window from a little under the floor to the top of the walls.
    Every triangle still counts for inside/outside; the grid does the cutting.
 2. Scale: PoE mesh units to mm at 1:56 (see UNIT_M below).
-3. Inside/outside grid (core), base plate up to the floor (core).
+3. Inside/outside grid (core), base plate up to the floor (core). Base rule
+   (Gord, 18 Dec): the base is BASE_MM thick under the lowest printed detail
+   (the floor, or the lowest geometry in the box if higher); everything below
+   the floor is buried in it.
 4. Hidden backs (this file): air the fixed PoE camera can never see is
    filled for HIDDEN_BACK_MM behind the geometry in front of it, and below
    that straight down to the plate.
@@ -37,6 +40,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 UNIT_M = 2.3 / 250.0
 SCALE = 56.0
 HIDDEN_BACK_MM = 4.0
+BASE_MM = 3.0                  # solid base under the lowest printed detail
 CAMERA_AZIMUTH_DEG = 225.0     # camera south-west of the scene, looking north-east
 CAMERA_ELEVATION_DEG = 50.0
 
@@ -170,7 +174,25 @@ def fill_diagonal_contacts(inside: np.ndarray, max_passes: int = 10) -> int:
     return added
 
 
-def build(V, F, box, scale=SCALE, base_mm=3.0, below_floor=60.0, pitch_mm=0.4,
+def lowest_detail(V, F, box, floor):
+    """Lowest printed height in PoE units: the floor (everything under it is
+    buried in the base), or the lowest geometry in the box if that is higher."""
+    T = V[F]
+    c = T.mean(1)
+    inb = (c[:, 0] >= box[0]) & (c[:, 0] <= box[2]) & (c[:, 1] >= box[1]) & (c[:, 1] <= box[3])
+    if not inb.any():
+        return float(floor)
+    return max(float(floor), float(T[inb][:, :, 2].min()))
+
+
+def base_levels(detail_units, mm, base_mm=BASE_MM):
+    """Base rule (Gord, 18 Dec): one solid base of base_mm under the whole
+    tile, its top at the lowest printed detail. Returns (bottom_mm, top_mm)."""
+    top_mm = detail_units * mm
+    return top_mm - base_mm, top_mm
+
+
+def build(V, F, box, scale=SCALE, base_mm=BASE_MM, pitch_mm=0.4,
           max_cells=80_000_000, hidden_backs=True, floor=None, top=None, azimuth_deg=CAMERA_AZIMUTH_DEG,
           elevation_deg=CAMERA_ELEVATION_DEG, log=print):
     """Returns (V_mm, F, report). box = (x0, y0, x1, y1) in PoE units."""
@@ -185,9 +207,10 @@ def build(V, F, box, scale=SCALE, base_mm=3.0, below_floor=60.0, pitch_mm=0.4,
     inb = (c[:, 0] >= box[0]) & (c[:, 0] <= box[2]) & (c[:, 1] >= box[1]) & (c[:, 1] <= box[3])
     if top is None:
         top = float(T[inb][:, :, 2].max()) if inb.any() else floor + 100
-    z0 = floor - below_floor
+    detail = lowest_detail(V, F, box, floor)
+    base_bottom_mm, plate_top_mm = base_levels(detail, mm, base_mm)
     Vm = V * mm
-    lo = np.array([box[0] * mm, box[1] * mm, z0 * mm - base_mm])
+    lo = np.array([box[0] * mm, box[1] * mm, base_bottom_mm])
     hi = np.array([box[2] * mm, box[3] * mm, top * mm])
     pitch = pitch_mm
     shape = tuple(int(x) for x in np.ceil((hi - lo) / pitch))
@@ -198,7 +221,6 @@ def build(V, F, box, scale=SCALE, base_mm=3.0, below_floor=60.0, pitch_mm=0.4,
         notes.append(f"detail lowered to {pitch:.2f} mm to stay under {max_cells:,} cells")
     log(f"grid {shape} at {pitch:.3f} mm")
     inside, glo = vx.inside_grid(Vm, F, pitch, lo, shape)
-    plate_top_mm = floor * mm
     tf.add_base_plate(inside, glo, pitch, plate_top_mm, gap_mm=0.3)
     plate_cells = int(np.searchsorted(glo[2] + (np.arange(shape[2]) + 0.5) * pitch,
                                       plate_top_mm, side="right"))
@@ -216,6 +238,7 @@ def build(V, F, box, scale=SCALE, base_mm=3.0, below_floor=60.0, pitch_mm=0.4,
         notes.append(msg)
     Vf = Vf - Vf.min(0)
     rep = {"box_units": list(box), "floor_units": floor, "top_units": top,
+           "lowest_detail_units": detail, "base_mm": base_mm,
            "scale": f"1:{scale:g}", "mm_per_unit": round(mm, 5), "voxel_mm": round(pitch, 3),
            "hidden_backs": hidden_backs, "camera": [azimuth_deg, elevation_deg],
            "notes": notes, **audit(Vf, Ff)}
@@ -237,13 +260,15 @@ def _main():
     ap.add_argument("--floor", type=float,
                     help="plate top in PoE units (default: the height with most upward area; "
                          "cistern pits make that the pit bottom, -1480)")
+    ap.add_argument("--base-mm", type=float, default=BASE_MM,
+                    help="solid base under the lowest printed detail (default 3 mm)")
     ap.add_argument("--camera-azimuth", type=float, default=CAMERA_AZIMUTH_DEG)
     ap.add_argument("--camera-elevation", type=float, default=CAMERA_ELEVATION_DEG)
     a = ap.parse_args()
     V, F = read_obj(a.obj)
     box = tuple(float(x) for x in a.box.split(","))
     Vf, Ff, rep = build(V, F, box, scale=a.scale, pitch_mm=a.voxel_mm, max_cells=a.max_cells,
-                        hidden_backs=not a.no_hidden_backs, floor=a.floor, top=a.top, azimuth_deg=a.camera_azimuth,
+                        hidden_backs=not a.no_hidden_backs, floor=a.floor, base_mm=a.base_mm, top=a.top, azimuth_deg=a.camera_azimuth,
                         elevation_deg=a.camera_elevation)
     write_stl(a.out_stl, Vf, Ff, f"Fabricator_PoE2 {os.path.basename(a.obj)} 1:{a.scale:g}")
     with open(os.path.splitext(a.out_stl)[0] + ".json", "w") as f:
