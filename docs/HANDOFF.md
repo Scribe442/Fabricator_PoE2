@@ -210,6 +210,24 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   black cap so the player can see in. Possible option (not decided): print near-edge
   walls at a lower cut than 450 for a view into the room, as the game does.
 
+## Levels and floating pieces (18 Dec, 19:50-20:00)
+- r3c3 has NO game floor at -335. Up-facing area above -1000: the walkway at about -75
+  (41%) and 0 (35%), y 884-1343, on columns; the rest is the abyss, down to -1475. The
+  "lower floor" in the renders is our base plate cutting the abyss at -335, ~43-55 mm
+  under the walkway (Gord spotted it as a "double layer").
+- With --floor -335, 197 voxel pieces (5.5 cm3) float: they sit 8-38 mm above -335, under
+  the walkway (supports/trim). Nothing in the source mesh is under them. Diagnostic
+  scripts outside the repo: /home/claude/diag/floaters.py, under.py, levels.py.
+- Proposed (waiting on Gord): --floor -75 (walkway) for fill_room_03. Tried: 123.6 x
+  123.6 x 89.6 mm, watertight, solid walls 280 cm3, 65 floating parts still dropped
+  (not yet looked at). Render /home/claude/poe2/out/r3c3_floor75.png. Cost: the abyss
+  drop beside the walkway becomes flat base at walkway level.
+- Other cistern tiles have up-facing levels from 0 to ~975 (stairs, ramps, platforms):
+  one fixed floor won't suit every tile; the floor will need to follow each tile's walk
+  level (walkability data not decoded yet).
+- Seen in every r3c3 render, for the FDM pass: from behind, the 450 top cut leaves a thin
+  roof slab overhanging the lower west part.
+
 ## Camera (Gord's screenshots, 18 Dec 13:53-13:57; not cistern, same camera)
 - The game culls the walls on the two screen-near edges: hidden side = the two edges
   nearest the camera, seen side = the two far edges. Confirms a camera looking along the
@@ -223,8 +241,10 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   take it from the tiles' inside-wall corner data.
 
 ## Next
-1. (Done 14:10) Solid-wall rule, see its section. Gord to look at the two renders and say
-   whether camera backs stay off when tile corners are known.
+1. (Done 14:10) Solid-wall rule. Gord (19:50) picked the no-camera-backs render: the
+   camera fill brings the wall too far forward into the room. Camera backs stay off when
+   tile corners are known (already the default).
+2. WAITING ON GORD (asked 19:55): floor at the walkway (-75) or keep -335? See "Levels".
 2. (Done 14:06) Shared top = 450 PoE units, Gord's pick over 260. `SHARED_TOP_UNITS`,
    default for `--top`; `--no-top` for an uncut preview.
 3. FDM checks: nothing in mid-air, bridges under 100 mm, no too-thin parts.
