@@ -119,9 +119,23 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   to 196 mm with a hollow square chimney on top. Whether that tall top belongs in a
   tabletop piece is Gord's call (a `--top` cut would be easy).
 
+## Gord's decisions, 18 Dec midday
+- Camera south-west, 50 deg: "not a bad guess"; Gord will screenshot the same spot in game
+  to confirm. Scale 9.2 mm/unit looks okay.
+- Every tile gets cut flat at ONE shared height so a second board layer can sit on top.
+  196 mm is too high; the tower in the middle of fill_room_03 is unplayable. `--top`
+  (PoE units) now does the cut. Previews: 260 -> 111 mm tall, 450 -> 142 mm
+  (`/home/claude/poe2/out/preview_top*.png`). Natural ledges above the walkway (-10):
+  60, 260, 400, 450, 630.
+- Planned "solid wall" rule (after the camera is confirmed): the ragged, broken geometry on
+  the hidden side becomes one clean solid wall, from the bottom (3 mm under the lowest
+  printed detail, so a 3 mm base under the whole tile) to exactly the shared top height.
+  Idea to try: take the solid side from the tiles' own corner grounds
+  (black_inside_wall = behind the wall) instead of from the camera.
+
 ## Next
 1. Gord: confirm the camera side, the scale and the floor choice; say whether walls
    should be cut at a height.
-2. Add `--top` (height cut) once Gord says where.
+2. Gord picks the shared top height (`--top` is in).
 3. Decode the rest of the v15 header so 6x6+ tiles place correctly.
 4. Fetch the 3 missing archives (PowerShell block for Gord) so the other 5_3_1 rooms build.

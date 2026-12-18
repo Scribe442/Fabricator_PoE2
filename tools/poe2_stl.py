@@ -171,7 +171,7 @@ def fill_diagonal_contacts(inside: np.ndarray, max_passes: int = 10) -> int:
 
 
 def build(V, F, box, scale=SCALE, base_mm=3.0, below_floor=60.0, pitch_mm=0.4,
-          max_cells=80_000_000, hidden_backs=True, floor=None, azimuth_deg=CAMERA_AZIMUTH_DEG,
+          max_cells=80_000_000, hidden_backs=True, floor=None, top=None, azimuth_deg=CAMERA_AZIMUTH_DEG,
           elevation_deg=CAMERA_ELEVATION_DEG, log=print):
     """Returns (V_mm, F, report). box = (x0, y0, x1, y1) in PoE units."""
     import tile_features as tf
@@ -183,11 +183,12 @@ def build(V, F, box, scale=SCALE, base_mm=3.0, below_floor=60.0, pitch_mm=0.4,
     T = V[F]
     c = T.mean(1)
     inb = (c[:, 0] >= box[0]) & (c[:, 0] <= box[2]) & (c[:, 1] >= box[1]) & (c[:, 1] <= box[3])
-    top = float(T[inb][:, :, 2].max()) if inb.any() else floor + 100
+    if top is None:
+        top = float(T[inb][:, :, 2].max()) if inb.any() else floor + 100
     z0 = floor - below_floor
     Vm = V * mm
     lo = np.array([box[0] * mm, box[1] * mm, z0 * mm - base_mm])
-    hi = np.array([box[2] * mm, box[3] * mm, top * mm + pitch_mm])
+    hi = np.array([box[2] * mm, box[3] * mm, top * mm])
     pitch = pitch_mm
     shape = tuple(int(x) for x in np.ceil((hi - lo) / pitch))
     notes = []
@@ -230,6 +231,9 @@ def _main():
     ap.add_argument("--voxel-mm", type=float, default=0.4)
     ap.add_argument("--max-cells", type=int, default=80_000_000)
     ap.add_argument("--no-hidden-backs", action="store_true")
+    ap.add_argument("--top", type=float,
+                    help="cut everything flat at this height, PoE units (default: no cut). "
+                         "Use the same value for every tile so a second board can sit on top")
     ap.add_argument("--floor", type=float,
                     help="plate top in PoE units (default: the height with most upward area; "
                          "cistern pits make that the pit bottom, -1480)")
@@ -239,7 +243,7 @@ def _main():
     V, F = read_obj(a.obj)
     box = tuple(float(x) for x in a.box.split(","))
     Vf, Ff, rep = build(V, F, box, scale=a.scale, pitch_mm=a.voxel_mm, max_cells=a.max_cells,
-                        hidden_backs=not a.no_hidden_backs, floor=a.floor, azimuth_deg=a.camera_azimuth,
+                        hidden_backs=not a.no_hidden_backs, floor=a.floor, top=a.top, azimuth_deg=a.camera_azimuth,
                         elevation_deg=a.camera_elevation)
     write_stl(a.out_stl, Vf, Ff, f"Fabricator_PoE2 {os.path.basename(a.obj)} 1:{a.scale:g}")
     with open(os.path.splitext(a.out_stl)[0] + ".json", "w") as f:

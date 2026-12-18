@@ -114,3 +114,18 @@ def test_build_makes_a_watertight_solid_with_a_plate():
     assert rep["size_mm"][0] == pytest.approx(200 * mm, abs=1.0)
     # height: plate under the floor plus the block, within a couple of voxels
     assert rep["size_mm"][2] == pytest.approx(3.0 + 10 * mm + 40 * mm, abs=1.5)
+
+
+def test_top_cut_makes_every_piece_the_same_height():
+    V1, F1 = box_mesh(0, 0, -20, 200, 200, 0)
+    V2, F2 = box_mesh(80, 80, 0, 120, 120, 300)        # a tall tower
+    V = np.vstack([V1, V2])
+    F = np.vstack([F1, F2 + len(V1)])
+    mm = st.mm_per_unit()
+    Vf, Ff, rep = st.build(V, F, (0, 0, 200, 200), pitch_mm=0.5, below_floor=10,
+                           floor=0.0, top=100.0, hidden_backs=False, log=lambda *_: None)
+    assert rep["open_edges"] == 0 and rep["nonmanifold_edges"] == 0
+    assert rep["size_mm"][2] == pytest.approx(3.0 + 110 * mm, abs=1.0)
+    # the cut is flat: the tower's top vertices all sit at the maximum height
+    tops = Vf[np.isclose(Vf[:, 2], Vf[:, 2].max(), atol=0.3)]
+    assert len(tops) >= 4
