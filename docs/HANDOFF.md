@@ -133,6 +133,17 @@ After it, an agent stages the three from H: and re-runs the 5_3_1 extraction.
   Idea to try: take the solid side from the tiles' own corner grounds
   (black_inside_wall = behind the wall) instead of from the camera.
 
+- Gord, 12:21: on the hidden side, fill solid out to the tile's corner so the outside of
+  the tile is a clean right angle (flat outer faces on the tile edge, ~3 mm skin).
+- Tile-to-tile connection (checked on fill_room_03): tiles join by edge TYPE, not by a
+  centred opening. Matching types put the wall line in the same place across the seam;
+  where the walkway crosses is up to the tile. fill_room_03 is a filler room: every outer
+  side is cistern_thickwall and almost no walkway crosses the room's outer edge. Inside, the
+  walkways cross the seams near the ends (e.g. x=1500 seam: 0-44 mm; y=750 seam: 0-44 and
+  327-370 mm), not the middle. (Rough check: upward faces at walkway height near each seam.)
+  For mix-and-match table tiles, pair only tiles whose shared edges have the same type, or
+  use rooms with exits (tunnel rooms need the 3 missing archives).
+
 ## Next
 1. Gord: confirm the camera side, the scale and the floor choice; say whether walls
    should be cut at a height.
