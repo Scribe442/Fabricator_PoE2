@@ -1,0 +1,24 @@
+# never commit game data or build output
+*.bin
+*.tgm
+*.tgt
+*.tdt
+*.arm
+*.fmt
+*.obj
+*.stl
+*.zip
+Bundles2/
+ext/
+prints/
+cache/
+temp/
+.venv/
+__pycache__/
+.pytest_cache/
+settings.json
+delivery.json
+# files the Claude desktop app saves into linked folders
+Claude outputs/
+backup_old_*/
+.tmp/
