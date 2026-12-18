@@ -1,0 +1,152 @@
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/amd/mod.rs b/crates/poe_data_tools-lib/src/file_parsers/amd/mod.rs
+index 4b4ff8d..569f24e 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/amd/mod.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/amd/mod.rs
+@@ -14,7 +14,7 @@ impl FileParser for AMDParser {
+     type Output = AMDFile;
+ 
+     fn parse(&self, bytes: &[u8]) -> Result<Self::Output> {
+-        let contents = String::from_utf16le(bytes).map_err(ParseError::processing)?;
++        let contents = crate::utf16le_to_string(bytes).map_err(ParseError::processing)?;
+ 
+         parse_amd_str(&contents)
+     }
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/mat/mod.rs b/crates/poe_data_tools-lib/src/file_parsers/mat/mod.rs
+index a62404b..74afc59 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/mat/mod.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/mat/mod.rs
+@@ -16,7 +16,7 @@ impl FileParser for MATParser {
+ 
+     fn parse(&self, bytes: &[u8]) -> Result<Self::Output> {
+         let contents = utf16_bom_to_string(bytes)
+-            .or_else(|_| String::from_utf16le(bytes))
++            .or_else(|_| crate::utf16le_to_string(bytes))
+             .map_err(ParseError::processing)?;
+ 
+         parse_mat_str(&contents)
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/shared/mod.rs b/crates/poe_data_tools-lib/src/file_parsers/shared/mod.rs
+index e12ab4b..4109472 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/shared/mod.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/shared/mod.rs
+@@ -26,8 +26,8 @@ pub fn utf16_bom_to_string(contents: &[u8]) -> Result<String, BOMError> {
+     };
+ 
+     let parse_utf16 = match first {
+-        [0xff, 0xfe] => String::from_utf16le,
+-        [0xfe, 0xff] => String::from_utf16be,
++        [0xff, 0xfe] => crate::utf16le_to_string,
++        [0xfe, 0xff] => crate::utf16be_to_string,
+         bytes => return Err(BOMError::InvalidBytes(*bytes)),
+     };
+ 
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/sm/mod.rs b/crates/poe_data_tools-lib/src/file_parsers/sm/mod.rs
+index a54ca72..7d36ca0 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/sm/mod.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/sm/mod.rs
+@@ -14,7 +14,7 @@ impl FileParser for SMParser {
+     type Output = SMFile;
+ 
+     fn parse(&self, bytes: &[u8]) -> Result<Self::Output> {
+-        let contents = String::from_utf16le(bytes).map_err(ParseError::processing)?;
++        let contents = crate::utf16le_to_string(bytes).map_err(ParseError::processing)?;
+ 
+         parse_sm_str(&contents)
+     }
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/smd/parser.rs b/crates/poe_data_tools-lib/src/file_parsers/smd/parser.rs
+index 9ac5d49..41fcd32 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/smd/parser.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/smd/parser.rs
+@@ -25,7 +25,7 @@ fn v3_section<'a>() -> impl WinnowParser<&'a [u8], (u8, Section, [f32; 6])> {
+ 
+         let shape_names = name_lengths
+             .into_iter()
+-            .map(|len| take(len).try_map(String::from_utf16le).parse_next(input))
++            .map(|len| take(len).try_map(crate::utf16le_to_string).parse_next(input))
+             .collect::<winnow::Result<_>>()?;
+ 
+         Ok((
+@@ -94,7 +94,7 @@ fn v2_section<'a>(version: u8) -> impl WinnowParser<&'a [u8], (u8, Section, [f32
+             .into_iter()
+             .map(|s| {
+                 let name = take(s.name_length)
+-                    .try_map(String::from_utf16le)
++                    .try_map(crate::utf16le_to_string)
+                     .parse_next(input)?;
+ 
+                 Ok(ShapeExtents {
+@@ -254,7 +254,7 @@ fn ellipsoid<'a>(version: u8) -> impl WinnowParser<&'a [u8], Ellipsoid> {
+         unk1: le_u32,
+         name: cond(
+             version >= 3,
+-            length_take(le_u32).try_map(String::from_utf16le)
++            length_take(le_u32).try_map(crate::utf16le_to_string)
+         )
+     });
+ 
+@@ -278,7 +278,7 @@ fn sphere<'a>(version: u8) -> impl WinnowParser<&'a [u8], Sphere> {
+         unk1: le_u32,
+         name: cond(
+             version >= 3,
+-            length_take(le_u32).try_map(String::from_utf16le)
++            length_take(le_u32).try_map(crate::utf16le_to_string)
+         )
+     });
+ 
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/tgt/mod.rs b/crates/poe_data_tools-lib/src/file_parsers/tgt/mod.rs
+index 6367493..8a18988 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/tgt/mod.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/tgt/mod.rs
+@@ -14,7 +14,7 @@ impl FileParser for TGTParser {
+     type Output = TGTFile;
+ 
+     fn parse(&self, bytes: &[u8]) -> Result<Self::Output> {
+-        let contents = String::from_utf16le(bytes).map_err(ParseError::processing)?;
++        let contents = crate::utf16le_to_string(bytes).map_err(ParseError::processing)?;
+ 
+         parse_tgt_str(&contents)
+     }
+diff --git a/crates/poe_data_tools-lib/src/file_parsers/tst/mod.rs b/crates/poe_data_tools-lib/src/file_parsers/tst/mod.rs
+index ad3d90e..2a735d4 100644
+--- a/crates/poe_data_tools-lib/src/file_parsers/tst/mod.rs
++++ b/crates/poe_data_tools-lib/src/file_parsers/tst/mod.rs
+@@ -16,7 +16,7 @@ impl FileParser for TSTParser {
+ 
+     fn parse(&self, bytes: &[u8]) -> Result<Self::Output> {
+         let contents = utf16_bom_to_string(bytes)
+-            .or_else(|_| String::from_utf16le(bytes))
++            .or_else(|_| crate::utf16le_to_string(bytes))
+             .map_err(ParseError::processing)?;
+ 
+         parse_tst_str(&contents)
+diff --git a/crates/poe_data_tools-lib/src/fs/cdn/downloader.rs b/crates/poe_data_tools-lib/src/fs/cdn/downloader.rs
+index 941ef36..20209ef 100644
+--- a/crates/poe_data_tools-lib/src/fs/cdn/downloader.rs
++++ b/crates/poe_data_tools-lib/src/fs/cdn/downloader.rs
+@@ -462,7 +462,7 @@ fn parse_response<'a>() -> impl WinnowParser<&'a [u8], Vec<String>> {
+ fn parse_utf16_string<'a>() -> impl WinnowParser<&'a [u8], String> {
+     winnow::trace!(
+         "parse_utf16_string",
+-        length_take(le_u8.map(|l| l * 2)).try_map(String::from_utf16le)
++        length_take(le_u8.map(|l| l * 2)).try_map(crate::utf16le_to_string)
+     )
+ }
+ 
+diff --git a/crates/poe_data_tools-lib/src/lib.rs b/crates/poe_data_tools-lib/src/lib.rs
+index fe887c1..72cda48 100644
+--- a/crates/poe_data_tools-lib/src/lib.rs
++++ b/crates/poe_data_tools-lib/src/lib.rs
+@@ -75,3 +75,14 @@ mod tests {
+         assert_eq!(Patch::Specific("1.0.0.1".to_owned()).major(), 2);
+     }
+ }
++
++/// Local stand-ins for the nightly-only `crate::utf16le_to_string/be`
++/// (this workspace builds on stable with RUSTC_BOOTSTRAP).
++pub fn utf16le_to_string(bytes: &[u8]) -> Result<String, std::string::FromUtf16Error> {
++    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
++    String::from_utf16(&units)
++}
++pub fn utf16be_to_string(bytes: &[u8]) -> Result<String, std::string::FromUtf16Error> {
++    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
++    String::from_utf16(&units)
++}

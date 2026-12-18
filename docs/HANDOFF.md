@@ -1,9 +1,10 @@
 # Fabricator_PoE2: handoff
 
-**Status (2026-12-18, 07:20 Halifax, end of the overnight run):** decoder, room assembly
-and STL all work; 37 tests pass on main @ 29f77b8. First STLs built (details under STL).
-Waiting on Gord: camera side, scale, floor choice, wall height cut, and the 3 missing
-archives (block below). Next for an agent: `--top` cut once Gord gives a height.
+**Status (2026-12-18, 14:00 Halifax):** work moves to a new chat window. Decoder, room
+assembly, STL (with `--top` height cut and hidden backs) and the tile edge-type list all
+work; 40 tests pass. Waiting on Gord: in-game screenshot to confirm the camera direction,
+the shared top height (260 or 450 PoE units, or another ledge), and the 3 missing archives.
+A new chat starts with an empty workspace: follow "Cold start" below first.
 
 ## Where things are
 - Game install (read only, never written): `E:\SteamLibrary\steamapps\common\Path of Exile 2\Bundles2`
@@ -52,6 +53,30 @@ archives (block below). Next for an agent: `--top` cut once Gord gives a height.
   cleanly; they need the header decoded.
 - Run (Linux workspace): `python tools/poe2_room.py ROOM.arm.json EXTRACT_ROOT OUT.obj`
   (room JSON from `poe_data_tools translate`). Renders: `/home/claude/poe2/out/room_fill_room_03*.png`.
+
+## Cold start (new chat, empty workspace)
+Nothing from the old workspace survives: no extracted files, no reader build. Rebuild:
+1. Attach Scribe442/Fabricator_PoE2 and clone it to `/home/claude/fabricator_poe2`;
+   `pip install -r requirements.txt --break-system-packages`; `pytest -q` (40 pass).
+2. Reader: clone github.com/adamthedash/poe_data_tools (built at `8362e9a`), apply
+   `docs/poe_data_tools_stable.patch` (`git apply`), build:
+   `RUSTC_BOOTSTRAP=1 cargo build --release -p poe_data_tools-cli` on stable Rust (the
+   nightly toolchain host is blocked).
+3. Game files: Gord's computer must be linked (desktop app, folder `H:\Work\Fabricator_PoE2`
+   connected). Stage from `H:\Work\Fabricator_PoE2\Bundles2` only (never the Steam
+   folder): `_.index.bin`, the `Tiny.*.bundle.bin` files, and the archives listed in
+   `docs/act5_cistern_archives.txt` (paths relative to Bundles2; 3 of them are the missing
+   ones below). Staged files land under `/mnt/user-data/uploads/<folder>/`; make a
+   folder `h/` with `Bundles2` as a symlink to the staged Bundles2.
+4. Extract and translate (always `--steam`, or it may download from GGG's CDN):
+   `poe_data_tools --patch 2 --steam h extract ext 'metadata/terrain/oriath/cistern/**'
+   'art/models/terrain/oriath/tiles/cistern/**' 'metadata/terrain/gallows/act5/5_3_1/**'`
+   and `poe_data_tools --patch 2 --steam h translate tr 'metadata/terrain/gallows/act5/5_3_1/**/*.arm'`
+   (globs from memory of the 18 Dec run: widen if tiles come up missing).
+5. Room -> OBJ -> STL -> render:
+   `python tools/poe2_room.py tr/.../rooms/fill_room_03.arm.json ext out/fill_room_03.obj`;
+   `python tools/poe2_stl.py out/fill_room_03.obj out/X.stl --box 0,0,2250,1500 --floor -335 --top 260`;
+   `python tools/render_stl.py out/X.stl out/X.png "title"`. Keep outputs out of the repo.
 
 ## Missing archives (patch added them; not in the H: copy)
 `Content/data/balance/worldareas/expeditionsubarea_uhtredboss.vworld.bundle.bin`,
