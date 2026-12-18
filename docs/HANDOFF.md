@@ -1,11 +1,11 @@
 # Fabricator_PoE2: handoff
 
-**Status (2026-12-18, 04:15 Halifax):** tile-mesh decoder `tools/poe2_tgm.py` reads
-all 199 Act 5 cistern tiles. New `tools/poe2_room.py` assembles a whole room:
-`fill_room_03` (cisterns) comes out as one 193k-triangle OBJ whose top view is a
-coherent, symmetric room (floor channels run across tile seams, walls ring the
-north and south sides). 22 tests pass. Overnight work continues from "Next";
-Gord asleep, nothing needed from him yet.
+**Status (2026-12-18, 06:00 Halifax):** first STLs. `tools/poe2_stl.py` turns the
+assembled `fill_room_03` into a watertight STL at 1:56 (0 open, 0 non-manifold edges)
+using the Fabricator core (copied unedited from Darktide, core version 1). Whole room:
+370 x 247 x 196 mm, 511,770 triangles, 0.61 mm detail. One 3x3 tile: 123 x 123 x 196 mm,
+~186k triangles. 37 tests pass. Not yet judged by Gord; scale and camera direction are
+assumptions (below).
 
 ## Where things are
 - Game install (read only, never written): `E:\SteamLibrary\steamapps\common\Path of Exile 2\Bundles2`
@@ -68,9 +68,36 @@ Gord asleep, nothing needed from him yet.
   the visible half is complete.
 - Personal use only, never distributed (same as the other Fabricator games).
 
+## STL (`tools/poe2_stl.py`)
+- Run: `python tools/poe2_stl.py ROOM.obj OUT.stl --box x0,y0,x1,y1 --floor Z` (PoE units).
+  Writes OUT.json beside it (size, triangles, edge check, notes). STLs live in
+  `/home/claude/poe2/out`, never the repo.
+- Built 18 Dec: `fill_room_03_1to56.stl` (whole room, `--box 0,0,2250,1500 --floor -335`),
+  `fill_room_03_tile_r3c3.stl` and `_nobacks.stl` (one tile, `--box 750,750,1500,1500`,
+  0.33 mm). About 3 minutes for the whole room on 2 cores.
+- Core use, as Darktide's level tiles: inside grid -> base plate to the floor -> (hidden
+  backs) -> diagonal-contact fill (own copy of Darktide's non-core grid_fixes idea) ->
+  surface -> drop floating parts -> simplify.
+- Scale (decision, unverified): 1 mesh unit = 9.2 mm (250 units = 1 tile = 23 game units,
+  ~10 game units per metre). `UNIT_M` at the top of the file. Check against something of
+  known size before printing big.
+- Floor: the cistern rooms are mostly a deep pit: 33% of fill_room_03's footprint is at
+  z -1480, walkways at -10 and -70, water(?) at -335. The auto floor picks the pit bottom
+  (a 373 mm tall print), so `--floor -335` was used: plate at the water level, walkways
+  stand ~53 mm above it.
+- Hidden backs: implemented. Air the camera can't see (swept layer by layer along the
+  camera ray) is filled 4 mm behind the geometry, then straight down to the plate.
+  Camera assumed at azimuth 225 (south-west), elevation 50. This is a guess: Gord can
+  tell from the game which walls face the camera. With it, the whole room gains 4.3 L of
+  fill; most of the backs are behind the tall walls.
+- By eye (renders `/home/claude/poe2/out/*_stl.png`, `fill_room_03_tile_r3c3*.png`): the
+  tile's floor plan is symmetric and clean from above (dome-like arc, steps); the walls go
+  to 196 mm with a hollow square chimney on top. Whether that tall top belongs in a
+  tabletop piece is Gord's call (a `--top` cut would be easy).
+
 ## Next
-1. Copy the Fabricator core from Fabricator_DarkTide unedited (core_version.json +
-   test_core_copy), then fill_room_03 OBJ -> STL at 1:56 with a floor. Crop to the room
-   footprint first (backdrop geometry outside it is unseen in game).
-2. Hidden-back rule (4 mm solid behind the last geometry, down to the floor).
+1. Gord: confirm the camera side, the scale and the floor choice; say whether walls
+   should be cut at a height.
+2. Add `--top` (height cut) once Gord says where.
 3. Decode the rest of the v15 header so 6x6+ tiles place correctly.
+4. Fetch the 3 missing archives (PowerShell block for Gord) so the other 5_3_1 rooms build.

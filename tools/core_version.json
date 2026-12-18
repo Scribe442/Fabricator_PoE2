@@ -1,0 +1,12 @@
+{
+  "core_version": "1",
+  "source": "Fabricator_DarkTide shared core version 1 (released 28 Nov 2026). Copied unchanged from Darktide main at 425cab5 on 18 Dec 2026; the fingerprints below equal Darktide's shared_core.json at that commit.",
+  "rule": "Fabricator_DarkTide holds the master copy of these files. Never edit them in this repo. When tests/test_core_copy.py fails, or Darktide releases a new core version, copy the files across from Darktide unchanged and replace this file's core_version, source and files with Darktide's, nothing more.",
+  "fingerprint": "sha256 of the file with CRLF turned into LF (so a Windows checkout matches)",
+  "files": {
+    "tools/voxel_solid.py": "7d6cda95a3f50ebebab2983126fa6315f749e59cddd45df2239587d5e88c0a05",
+    "tools/simplify.py": "0cc3d3410bdcd516ae8859de5eb5d6d5a50cc196321094c37fb49799202bb641",
+    "tools/tile_features.py": "8b6a7dd5a2c7984a1efaf6cafd0cb095d67060d2bc87dd92f688cc57f3bcfaab",
+    "tools/deliver.py": "4d2df519d8bbc9ba62b18839452274fc557dccf040848099c128cbcc0779616b"
+  }
+}
